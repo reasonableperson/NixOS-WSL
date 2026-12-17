@@ -24,9 +24,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install Nix ❄️
-        uses: ./.github/actions/install-nix
-
       - name: Set Version 🏷️
         uses: ./.github/actions/version
         id: version
@@ -35,13 +32,14 @@ jobs:
         run: echo '## NixOS-WSL ${{ steps.version.outputs.version }}' >> $GITHUB_STEP_SUMMARY
 
       - name: Build Tarball 🛠️
-        uses: ./.github/actions/build-wsl-tarball
+        id: build
+        uses: ./.github/actions/build-nix-expression
         with:
-          config: ${{ matrix.config }}
-          filename: ${{ matrix.filename }}
+          expression: '.#nixosConfigurations.${{ matrix.config }}.config.system.build.images.wsl'
 
       - name: Upload Tarball 📤
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tarball-${{ matrix.system }}
-          path: ${{ matrix.filename }}
+          path: ${{ steps.build.outputs.derivation }}/${{ matrix.filename }}
+          if-no-files-found: error
