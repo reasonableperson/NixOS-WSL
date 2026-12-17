@@ -24,6 +24,8 @@
     in
     {
       nixosModules.wsl = {
+        image.modules.wsl = ./modules/image.nix;
+
         imports = [
           ./modules
 
@@ -86,6 +88,7 @@
           rustfmt = pkgs.callPackage ./checks/rustfmt.nix args;
           side-effects = pkgs.callPackage ./checks/side-effects.nix args;
           username = pkgs.callPackage ./checks/username.nix args;
+          tarball = pkgs.callPackage ./checks/tarball.nix args;
           test-native-utils = self.packages.${pkgs.stdenv.hostPlatform.system}.utils;
         }
       );
