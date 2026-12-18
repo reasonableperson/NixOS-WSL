@@ -1,113 +1,53 @@
 # Building your own system tarball
 
-This requires access to a system that already has Nix installed. Please refer to the [Nix installation guide](https://nixos.org/guides/install-nix.html) if that\'s not the case.
-
-## Sandboxed build (experimental)
-
-With flakes enabled, build a tarball without `sudo`:
+You need a system with [Nix installed](https://nixos.org/guides/install-nix.html).
+From a checkout of NixOS-WSL, build the x86_64 image without `sudo`:
 
 ```sh
-nixos-rebuild build-image --flake .#aarch64 --image-variant wsl -L
+nixos-rebuild build-image --flake .#default --image-variant wsl -L
 ```
 
-`-L` streams build logs, including staging, database initialization, and compression progress messages.
-Use `default` instead of `aarch64` for x86_64, or your own configuration name.
-The image is at `result/nixos.aarch64.wsl` (or `result/nixos.wsl` for x86_64) by default.
-You can also build it directly:
+The result is `result/nixos.wsl`. For ARM64, use `--flake .#aarch64`;
+the result is `result/nixos.aarch64.wsl`. Use `-L` to display build logs.
+See [Installing](install.md) for how to import the result into WSL.
+
+If you have Nix but not `nixos-rebuild`, build the same image directly:
 
 ```sh
-nix build .#nixosConfigurations.aarch64.config.system.build.images.wsl
+nix build .#nixosConfigurations.default.config.system.build.images.wsl
 ```
 
-Importing the flake's exported NixOS-WSL module registers the `wsl` image variant.
-Selecting it enables WSL in the image configuration, without enabling it in the original system configuration.
-`--image-variant wsl` does not import NixOS-WSL automatically; the target configuration must already import the module.
-To customize its filename, extend the image variant in your configuration:
-
-```nix
-image.modules.wsl.image.fileName = "my-nixos.wsl";
-```
-
-This produces `result/my-nixos.wsl`.
-
-The build runs in the Nix sandbox; the WSL shim activates the system on first boot.
-This path is experimental and should be tested with a fresh WSL import before replacing an existing installation.
-
-The image includes the Nix database, bootstrap users, WSL metadata, and the configuration selected by `wsl.tarball.configPath`.
-The default user must have a fixed UID and primary GID (as in the supplied configurations).
-
-Without flakes, build the same tarball with:
+Without flakes, run this from the checkout:
 
 ```sh
 nix-build -A nixosConfigurations.default.config.system.build.images.wsl
 ```
 
-## Legacy root-run builder
+## Using your own configuration
 
-Use this builder if you need `--extra-files` or `--chown`. The sandboxed image does not implement these switches. Do not put secrets in a Nix-built image: its inputs and outputs may be readable by other users of the Nix store.
+Point `--flake` at your configuration and use its name instead of `default`.
+The configuration must import the NixOS-WSL module, which registers the `wsl`
+image variant. Selecting the variant enables WSL in the image without changing
+the original configuration. The default user must have a fixed UID and primary
+group GID, as in the provided configurations.
 
-If you have a flakes-enabled Nix, you can use the following command to build your own tarball instead of relying on a prebuilt one:
+Set `wsl.tarball.configPath` to bundle your configuration directory in
+`/etc/nixos`. To use a different output filename, set:
 
-```sh
-sudo nix run github:nix-community/NixOS-WSL#nixosConfigurations.default.config.system.build.tarballBuilder
+```nix
+image.modules.wsl.image.fileName = "my-nixos.wsl";
 ```
 
-Or, if you want to build with local changes, run inside your checkout:
+The result is then `result/my-nixos.wsl`.
 
-```sh
-sudo nix run .#nixosConfigurations.your-hostname.config.system.build.tarballBuilder
-```
+## Provisioning files after import
 
-Without a flakes-enabled Nix, you can build a tarball using:
+The old root-run builder and its `--extra-files` and `--chown` flags have been
+removed. Manage public configuration through NixOS options where possible.
+For private files or per-installation state, import the image and open a root
+shell from Windows with `wsl --distribution <name> --user root`. Copy files
+into place there and set their ownership and permissions as needed. If you
+are restoring an SSH host key, do so before enabling SSH access.
 
-```sh
-nix-build -A nixosConfigurations.default.config.system.build.tarballBuilder && sudo ./result/bin/nixos-wsl-tarball-builder
-```
-
-The resulting tarball can then be found under `nixos.wsl`.
-
-## Copying files to the new installation
-
-The tarball builder supports copying in extra files and fixing up ownership before the tarball is packed.
-
-### `--extra-files <path>`
-
-The `--extra-files <path>` option allows copying files into the target root after installation.
-
-The contents of `<path>` are recursively copied and overwrite the target\'s root (`/`). The structure and permissions of `<path>` should already match how you want them on the target.
-
-For example, if you want to copy your SSH host key, you can prepare a directory structure like this:
-
-```sh
-root=$(mktemp -d)
-sudo mkdir -p $root/etc/ssh
-sudo cp /etc/ssh/ssh_host_ed25519_key $root/etc/ssh
-```
-
-Then run:
-
-```sh
-sudo nix run github:nix-community/NixOS-WSL#nixosConfigurations.default.config.system.build.tarballBuilder -- --extra-files $root
-```
-
-By default, everything ends up owned by root.
-
-### `--chown <path> <uid:gid>`
-
-The `--chown` option allows adjusting ownership of directories or files inside the tarball after they\'re copied.
-
-For example:
-
-```sh
-sudo nix run github:nix-community/NixOS-WSL#nixosConfigurations.default.config.system.build.tarballBuilder -- \
-  --extra-files ./extra \
-  --chown /home/myuser 1000:100
-```
-
-This is equivalent to running inside the tarball root:
-
-```sh
-chown -R 1000:100 /home/myuser
-```
-
-The `--chown` option can be used multiple times to set ownership for different paths. Only use this when you can guarantee what the UID/GID will be on the target system.
+Do not include private files in the Nix build: its inputs and resulting
+archive are stored in the Nix store and can be readable by other users.

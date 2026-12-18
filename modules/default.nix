@@ -1,6 +1,5 @@
 { lib, ... }: {
   imports = [
-    ./build-tarball.nix
     ./docker-desktop.nix
     ./interop.nix
     ./recovery.nix
@@ -19,4 +18,12 @@
     (lib.mkRemovedOptionModule [ "wsl" "tarball" "includeConfig" ]
       "The tarball is now always generated including configuration.")
   ];
+
+  options.wsl.tarball.configPath = lib.mkOption {
+    type = lib.types.nullOr lib.types.path;
+    default = null;
+    description = "Path to system configuration which is copied into the tarball";
+  };
+
+  config.image.modules.wsl = ./image.nix;
 }

@@ -13,8 +13,12 @@ Please note that the tests are not compatible with Windows PowerShell, but requi
 ### Running the Tests
 
 If you haven't already, [install Pester](https://pester.dev/docs/introduction/installation/).  
-The tests require a "default" `nixos.wsl` to be present in the current working directory, which can be built with
-`sudo nix run .#nixosConfigurations.default.config.system.build.tarballBuilder -- nixos.wsl`.
+Build the default x86_64 WSL image and copy it to the repository root, where Pester looks for it:
+
+```sh
+nixos-rebuild build-image --flake .#default --image-variant wsl
+cp result/nixos.wsl ./nixos.wsl
+```
 
 Once everything is in place, run the test by running the following in PowerShell at the root of this repo:
 
